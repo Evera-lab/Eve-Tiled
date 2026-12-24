@@ -41,7 +41,7 @@ body.full{position:fixed;inset:0;overflow:auto;padding:8px;background:#fff;z-ind
 body:not(.blank) h1{display:none}nav{justify-content:flex-start;border:0;border-bottom:1px solid var(--line);gap:2px;padding:0 0 4px;margin-bottom:6px}nav>button{font:800 12px Nunito,sans-serif;padding:4px 10px}#menu{left:0;transform:none}
 #selbar,#drawas{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0}#selbar button{margin:0}body.blank #selbar,body.blank #drawas{display:none!important}#sizing input[type=number]{width:70px}
 #tbtn{display:inline-flex;align-items:center;justify-content:center;padding:6px;margin:0 0 6px}#tbtn[aria-expanded=true]{background:var(--soft);border-color:var(--gold)}
-body.notools :is(#tools,#tolbox,#wbox,#gbox,#selbar,#drawas),body.blank #tbtn{display:none!important}
+body.notools :is(#brushbox,#tools,#tolbox,#wbox,#gbox,#selbar,#drawas),body.blank #tbtn{display:none!important}
 .row{border-left:5px solid transparent}.row.marked{border-left-color:var(--mark);background:color-mix(in srgb,var(--mark) 14%,transparent)}.row.marked.on{background:color-mix(in srgb,var(--mark) 32%,transparent);outline:1px solid var(--mark);outline-offset:-1px}
 .row input.rename{flex:1;min-width:0;font:inherit;color:inherit;border:1px solid var(--plum);border-radius:6px;padding:4px 6px}
 .marks{display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding:4px 0}.marks>span{width:100%}#props .marks .sw{width:22px;height:22px;padding:0;margin:0;border-radius:50%}#props .marks .sw.on{outline:2px solid var(--ink);outline-offset:1px}#props .marks .sw.none{width:auto;border-radius:11px;padding:0 8px;font-size:11px}#props .marks input{width:32px;height:26px;padding:1px}
@@ -52,6 +52,7 @@ body.notools :is(#tools,#tolbox,#wbox,#gbox,#selbar,#drawas),body.blank #tbtn{di
 <div id="start"><section><h2>New map</h2><p>Choose the size of your work area in pixels.</p><label>Width (px)<input type="number" class="num" id="sw" min="32" max="8192" placeholder="e.g. 2560"></label><label>Height (px)<input type="number" class="num" id="sh" min="32" max="8192" placeholder="e.g. 1440"></label><button id="sgo">Create blank map</button><button id="sopen">Load a map</button><p id="smsg" role="alert"></p></section></div>
 <div id="tools" role="toolbar"></div>
 <label id="tolbox" hidden>Wand tolerance <input type="range" id="tol" min="0" max="100" value="28" style="width:200px;vertical-align:middle"></label>
+<label id="brushbox" hidden>Brush size <input type="range" id="bsize" min="4" max="256" value="32" style="width:200px;vertical-align:middle"> <span id="bval">32 px</span></label>
 <label id="wbox"><input type="checkbox" id="wsel"> Wand selects only (for Ctrl+J)</label>
 <div id="gbox"><label><input type="checkbox" id="gridon" checked> Show grid</label><label>Grid size (px) <input type="number" class="num" id="gsize" min="4" max="1024" value="32"></label></div>
 <div id="work"><div><div id="stage"><canvas id="c" width="960" height="540"></canvas>
@@ -145,10 +146,10 @@ $('reset').onclick=()=>{[x,y]=spawn;target=null};
 $('tmj').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const m=JSON.parse(await f.text());one=null;await load(m)}catch(err){$('note').textContent='Could not open this map: '+err.message}e.target.blur()};
 function readTsx(text){if(text.trim()[0]==='{')return JSON.parse(text);const d=new DOMParser().parseFromString(text,'text/xml'),num=e=>Object.fromEntries([...e.attributes].map(a=>[a.name,isNaN(a.value)?a.value:+a.value])),t=num(d.documentElement),main=d.querySelector('tileset>image');if(main)t.image=main.getAttribute('source');t.tiles=[...d.querySelectorAll('tileset>tile')].map(e=>({id:+e.getAttribute('id'),image:e.querySelector(':scope>image')?.getAttribute('source')}));return t}
 $('img').onchange=async e=>{const list=[...e.target.files];e.target.blur();for(const f of list){try{if(/\.ts[xj]$/i.test(f.name))TSX[f.name.toLowerCase()]=readTsx(await f.text());else{const i=new Image;i.src=await new Promise((ok,no)=>{const rd=new FileReader;rd.onload=()=>ok(rd.result);rd.onerror=no;rd.readAsDataURL(f)});await i.decode();imgs[f.name.toLowerCase()]=i;if(list.length===1)one=i}names.push(f.name)}catch(err){$('note').textContent='Could not read '+f.name+'. Use a PNG, JPG or WEBP image.';return}}notes()};
-let mode='play',pal=null,sel=null,act=null,drag=null,draft=null,poly=[],mouse=[0,0];
+let mode='play',pal=null,sel=null,act=null,drag=null,draft=null,brush=null,poly=[],mouse=[0,0];
 const say=t=>$('hint').textContent=t,pct=()=>$('ascale').value/100,el=(tag,p)=>Object.assign(document.createElement(tag),p),allAssets=()=>LAYERS.flatMap(l=>l.assets||[]);
 const svg=d=>`<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">${d}</svg>`;
-const I={color:'<path d="M12 3c4 5 6 8 6 11a6 6 0 01-12 0c0-3 2-6 6-11z"/>',grid:'<path d="M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18"/>',plasso:'<path stroke-dasharray="3 3" d="M4 5l9 3 7-4-3 13-12 0z"/><path d="M5 17l-1 5"/>',move:'<path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3"/>',marquee:'<path stroke-dasharray="3 3" d="M4 5h16v14H4z"/>',lasso:'<path stroke-dasharray="3 3" d="M12 4c12 0 10 13-1 12S0 4 12 4z"/><path d="M8 15c-2 3 0 5 2 6"/>',cut:'<path d="M4 4h11v11H4zM15 9h5v11H9v-5M15 15v4M13 17h4"/>',zoom:'<circle cx="10" cy="10" r="6"/><path d="M15 15l6 6M7 10h6M10 7v6"/>',group:'<path d="M3 6h6l2 3h10v11H3z"/>',wand:'<path d="M4 20L15 9M17 3v4M15 5h4M20 11v3M9 4v3"/>',undo:'<path d="M9 5L4 10l5 5M4 10h10a6 6 0 010 12"/>',redo:'<path d="M15 5l5 5-5 5M20 10H10a6 6 0 000 12"/>',play:'<path d="M7 4l12 8-12 8z"/>',rect:'<rect x="4" y="6" width="16" height="12"/>',poly:'<path d="M12 3l9 7-4 10H7L3 10z"/>',erase:'<path d="M4 15l9-10 7 7-8 8H8zM12 20h9"/>',asset:'<path d="M12 3l6 9h-3l4 6H5l4-6H6zM12 18v4"/>',spawn:'<path d="M5 22V3h13l-3 5 3 5H5"/>',
+const I={brush:'<path d="M20 4l-9 9M11 13c-2-2-5 0-5 3 0 2-1 3-3 4 4 1 10 1 10-4z"/>',color:'<path d="M12 3c4 5 6 8 6 11a6 6 0 01-12 0c0-3 2-6 6-11z"/>',grid:'<path d="M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18"/>',plasso:'<path stroke-dasharray="3 3" d="M4 5l9 3 7-4-3 13-12 0z"/><path d="M5 17l-1 5"/>',move:'<path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3"/>',marquee:'<path stroke-dasharray="3 3" d="M4 5h16v14H4z"/>',lasso:'<path stroke-dasharray="3 3" d="M12 4c12 0 10 13-1 12S0 4 12 4z"/><path d="M8 15c-2 3 0 5 2 6"/>',cut:'<path d="M4 4h11v11H4zM15 9h5v11H9v-5M15 15v4M13 17h4"/>',zoom:'<circle cx="10" cy="10" r="6"/><path d="M15 15l6 6M7 10h6M10 7v6"/>',group:'<path d="M3 6h6l2 3h10v11H3z"/>',wand:'<path d="M4 20L15 9M17 3v4M15 5h4M20 11v3M9 4v3"/>',undo:'<path d="M9 5L4 10l5 5M4 10h10a6 6 0 010 12"/>',redo:'<path d="M15 5l5 5-5 5M20 10H10a6 6 0 000 12"/>',play:'<path d="M7 4l12 8-12 8z"/>',rect:'<rect x="4" y="6" width="16" height="12"/>',poly:'<path d="M12 3l9 7-4 10H7L3 10z"/>',erase:'<path d="M4 15l9-10 7 7-8 8H8zM12 20h9"/>',asset:'<path d="M12 3l6 9h-3l4 6H5l4-6H6zM12 18v4"/>',spawn:'<path d="M5 22V3h13l-3 5 3 5H5"/>',
 image:'<rect x="3" y="4" width="18" height="16"/><path d="M4 18l6-7 5 6 2-2 3 3"/>',object:'<rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/><path d="M11 7h6v6"/>',tile:'<path d="M3 3h18v18H3zM12 3v18M3 12h18"/>',char:'<circle cx="12" cy="7" r="4"/><path d="M5 21c0-10 14-10 14 0"/>',
 up:'<path d="M12 20V5M6 11l6-6 6 6"/>',down:'<path d="M12 4v15M6 13l6 6 6-6"/>',dup:'<path d="M8 8h12v12H8zM16 4H4v12"/>',trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14"/>',eye:'<path d="M2 12q10-12 20 0q-10 12-20 0"/><circle cx="12" cy="12" r="3"/>',off:'<path d="M3 3l18 18M2 12q10-10 20 0"/>',lock:'<rect x="5" y="11" width="14" height="10"/><path d="M8 11V7a4 4 0 018 0v4"/>',open:'<rect x="5" y="11" width="14" height="10"/><path d="M8 11V7a4 4 0 017-2"/>',save:'<path d="M4 4h13l3 3v13H4zM8 4v5h7V4M8 20v-6h8v6"/>'};
 const btn=(icon,title,fn)=>{const b=el('button',{innerHTML:svg(I[icon]),onclick:fn});b.dataset.tip=title;b.setAttribute('aria-label',title);return b};
@@ -225,6 +226,7 @@ else if(mode==='rect')draft=p;
 else if(mode==='poly'){const q=poly.at(-1);if(nearStart(p))finishPoly();else if(!q||Math.hypot(p[0]-q[0],p[1]-q[1])>snapDist(4))poly.push(p)}
 else if(mode==='zoom')zs={x:e.clientX,z:+$('zoom').value,e,moved:false};
 else if(mode==='marquee'||mode==='lasso'){keep=e.shiftKey?area:null;area=null;lasso=p}
+else if(mode==='brush')brush=[p];
 else if(mode==='move')startMove(p);
 else if(mode==='plasso')lassoClick(p,e.shiftKey);
 else if(mode==='color')colorSelect(p,e);
@@ -234,10 +236,10 @@ else if(mode==='erase'){for(const l of [...LAYERS].reverse()){if(l.locked||!l.vi
 else{const on=a=>p[0]>=a.x&&p[0]<=a.x+a.w&&p[1]<=a.y&&p[1]>=a.y-a.h;let a=LAYERS.filter(l=>l.assets&&l.visible&&!l.locked).flatMap(l=>l.assets).reverse().find(on);
 if(!a){if(!pal)return say('Upload an asset image, then click it.');const l=target4(true);if(!l)return;const i=imgs[pal],w=i.width*pct(),h=i.height*pct();l.assets.push(a={file:pal,x:p[0]-w/2,y:p[1],w,h,depth:'auto'})}
 sel=a;drag=[p[0]-a.x,p[1]-a.y];props()}};
-c.onpointermove=e=>{mouse=at(e);if(target)target=mouse;if(drag&&sel){sel.x=mouse[0]-drag[0];sel.y=mouse[1]-drag[1]}};
-c.onpointerup=c.onpointercancel=()=>{if(draft){const[a,b]=draft,[u,v]=mouse;if(Math.abs(u-a)>3&&Math.abs(v-b)>3)addShape([[a,b],[u,b],[u,v],[a,v]]);draft=null}if(drag)props();target=drag=null};
-const HINT={play:'Play: walk around and test.',rect:'Box: drag on the map.',poly:'Polygon: click the corners. Finish by clicking the first point, double-clicking, or pressing Enter. Esc cancels.',move:'Move (V): drag the selected layer. Click a shape to select it, Delete removes it.',marquee:'Rectangle select (hold Shift to subtract): drag over an object, then press Ctrl+J.',lasso:'Lasso (hold Shift to subtract): draw around an object, then press Ctrl+J.',plasso:'Polygon lasso (L): click point by point. Close on the first point, double-click or Enter. Shift+first click subtracts. Backspace removes a point, Esc cancels.',color:'Color select (C): click a colour to select it across the whole map. Ctrl+click adds, Shift+click subtracts. Then choose Make collision or Make path.',wand:'Magic wand: click a colour area or an asset to turn it into collision.',erase:'Erase: click a shape.',asset:'Assets: click to place, drag to move, Delete removes.',spawn:'Start point: click where the character begins.',zoom:'Zoom (Z): click to zoom in, Alt+click to zoom out, or drag sideways.'};
-function setMode(m){mode=m;if(m!=='plasso')lp=[];draft=target=null;if(m!=='asset'){sel=null;props()}say(HINT[m]);$('tolbox').hidden=m!=='wand'&&m!=='color';$('wbox').hidden=m!=='wand';for(const b of $('tools').querySelectorAll('button'))b.classList.toggle('on',b.dataset.m===m);if(m!=='poly'){if(poly.length<3)poly=[];else finishPoly()}}
+c.onpointermove=e=>{mouse=at(e);if(brush)brush.push(mouse);if(target)target=mouse;if(drag&&sel){sel.x=mouse[0]-drag[0];sel.y=mouse[1]-drag[1]}};
+c.onpointerup=c.onpointercancel=()=>{if(draft){const[a,b]=draft,[u,v]=mouse;if(Math.abs(u-a)>3&&Math.abs(v-b)>3)addShape([[a,b],[u,b],[u,v],[a,v]]);draft=null}if(drag)props();target=drag=null;if(brush){const q=brush;brush=null;paintBrush(q)}};
+const HINT={play:'Play: walk around and test.',rect:'Box: drag on the map.',brush:'Brush (B): paint solid collision or path. With a selection, paint stays inside it. [ and ] change the size.',poly:'Polygon: click the corners. Finish by clicking the first point, double-clicking, or pressing Enter. Esc cancels.',move:'Move (V): drag the selected layer. Click a shape to select it, Delete removes it.',marquee:'Rectangle select (hold Shift to subtract): drag over an object, then press Ctrl+J.',lasso:'Lasso (hold Shift to subtract): draw around an object, then press Ctrl+J.',plasso:'Polygon lasso (L): click point by point. Close on the first point, double-click or Enter. Shift+first click subtracts. Backspace removes a point, Esc cancels.',color:'Color select (C): click a colour to select it across the whole map. Ctrl+click adds, Shift+click subtracts. Then choose Make collision or Make path.',wand:'Magic wand: click a colour area or an asset to turn it into collision.',erase:'Erase: click a shape.',asset:'Assets: click to place, drag to move, Delete removes.',spawn:'Start point: click where the character begins.',zoom:'Zoom (Z): click to zoom in, Alt+click to zoom out, or drag sideways.'};
+function setMode(m){mode=m;if(m!=='plasso')lp=[];draft=target=brush=null;$('brushbox').hidden=m!=='brush';if(m!=='asset'){sel=null;props()}say(HINT[m]);$('tolbox').hidden=m!=='wand'&&m!=='color';$('wbox').hidden=m!=='wand';for(const b of $('tools').querySelectorAll('button'))b.classList.toggle('on',b.dataset.m===m);if(m!=='poly'){if(poly.length<3)poly=[];else finishPoly()}}
 for(const m in HINT){const b=btn(m,HINT[m],()=>{setMode(m);b.blur()});b.dataset.m=m;$('tools').append(b)}
 $('tools').append(btn('cut','Copy selection to a new layer (Ctrl+J)',()=>copySelection()),btn('trash','Delete selected (Delete key)',()=>removeSel()),btn('undo','Undo (Ctrl+Z)',()=>undo()),btn('redo','Redo (Ctrl+Y)',()=>redoIt()),btn('save','Save ZIP',()=>$('save').click()));setMode('play');
 addEventListener('keydown',e=>{if(e.target.matches('input,select'))return;if(e.key==='Escape')poly=[];if(e.key==='Enter'&&mode==='poly'&&poly.length){e.preventDefault();finishPoly()}if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();removeSel()}});
@@ -471,7 +473,7 @@ const gb=btn('grid','Show or hide grid (G)',()=>{$('gridon').checked=!$('gridon'
 const mark2=()=>{gb.classList.toggle('on',$('gridon').checked);gb.setAttribute('aria-pressed',$('gridon').checked)};
 $('gridon').addEventListener('change',mark2);mark2();
 const by=m=>all.find(b=>b.dataset.m===m),tip=t=>all.find(b=>b.dataset.tip.startsWith(t));
-const groups=[['Walk',[by('play'),by('spawn')]],['Select',[by('move'),tip('Free transform'),by('marquee'),by('lasso'),by('plasso'),by('wand'),by('color')]],['Draw',[by('rect'),by('poly'),by('asset'),by('erase')]],['Edit',[tip('Copy selection'),tip('Delete selected'),tip('Undo'),tip('Redo')]],['View',[by('zoom'),gb]]];
+const groups=[['Walk',[by('play'),by('spawn')]],['Select',[by('move'),tip('Free transform'),by('marquee'),by('lasso'),by('plasso'),by('wand'),by('color')]],['Draw',[by('rect'),by('brush'),by('poly'),by('asset'),by('erase')]],['Edit',[tip('Copy selection'),tip('Delete selected'),tip('Undo'),tip('Redo')]],['View',[by('zoom'),gb]]];
 const used=new Set(groups.flatMap(g=>g[1])),rest=all.filter(b=>!used.has(b));if(rest.length)groups.push(['File',rest]);
 bar.textContent='';for(const[name,list]of groups){const d=el('div',{className:'tg'}),row=el('div');d.setAttribute('role','group');d.setAttribute('aria-label',name);row.append(...list.filter(Boolean));const hd=el('button',{className:'th',textContent:name+' ▾',onclick:()=>{const m=d.classList.toggle('min');hd.textContent=name+(m?' ▸':' ▾');hd.setAttribute('aria-expanded',!m);hd.blur();dispatchEvent(new Event('resize'))}});hd.setAttribute('aria-expanded','true');d.append(hd,row);bar.append(d)}
 addEventListener('keydown',e=>{if(M&&e.key.toLowerCase()==='g'&&!e.ctrlKey&&!e.metaKey&&!e.target.matches('input[type=text],input[type=number]'))gb.click()});
@@ -531,9 +533,9 @@ const selbar=el('div',{id:'selbar',hidden:true});
 selbar.append(el('b',{textContent:'Selection:'}),el('button',{textContent:'Make collision',onclick:()=>make(false)}),el('button',{textContent:'Make path',onclick:()=>make(true)}),el('button',{textContent:'Cut from collision (K)',onclick:cut}),el('button',{textContent:'Deselect (Esc)',onclick:()=>area=null}));
 const as=el('select');as.append(el('option',{value:'col',textContent:'Collision (blocks)'}),el('option',{value:'path',textContent:'Path (walkable)'}));
 as.onchange=()=>{const l=layerFor(as.value==='path');act=l;sel=mark=null;multi.clear();panel();as.blur()};
-const drawas=el('label',{id:'drawas',textContent:'Box and Polygon draw: ',hidden:true});drawas.append(as);
+const drawas=el('label',{id:'drawas',textContent:'Draw as: ',hidden:true});drawas.append(as);
 $('tbar').after(selbar,drawas);
-setInterval(()=>{selbar.hidden=!area;drawas.hidden=mode!=='rect'&&mode!=='poly';if(document.activeElement!==as)as.value=act?.path?'path':'col'},150);
+setInterval(()=>{selbar.hidden=!area;drawas.hidden=mode!=='rect'&&mode!=='poly'&&mode!=='brush';if(document.activeElement!==as)as.value=act?.path?'path':'col'},150);
 addEventListener('keydown',e=>{if(!M||e.ctrlKey||e.metaKey||e.target.matches('input[type=text],input[type=number],select'))return;const k=e.key.toLowerCase();if(k==='c')setMode('color');if(k==='k')cut()});
 
 // custom character preview
@@ -572,4 +574,22 @@ b.onclick=()=>{on=!on;show(on);try{localStorage.setItem('tilemap-toolbar',on?'1'
 let on=true;try{on=localStorage.getItem('tilemap-layertools')!=='0'}catch{}
 const show=()=>{bar.classList.toggle('shut',!on);h.textContent='Layer tools '+(on?'▾':'▸');h.setAttribute('aria-expanded',on)};
 h.onclick=()=>{on=!on;show();try{localStorage.setItem('tilemap-layertools',on?'1':'0')}catch{}h.blur()};show()}
+</script>
+<script>
+// solid brush: a stroke becomes collision or path polygons, clipped to the selection when there is one
+const bsize=()=>+$('bsize').value,drawPath=()=>document.querySelector('#drawas select')?.value==='path';
+function strokeBrush(q,pts){q.lineWidth=bsize();q.lineCap=q.lineJoin='round';q.beginPath();pts.forEach((p,i)=>q[i?'lineTo':'moveTo'](...p));if(pts.length===1)q.lineTo(pts[0][0]+.01,pts[0][1]);q.stroke()}
+function paintBrush(pts){const path=drawPath(),h=bsize()/2,xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]),cut=(v,max)=>Math.max(0,Math.min(max,v));
+let box=[Math.floor(Math.min(...xs)-h),Math.floor(Math.min(...ys)-h),Math.ceil(Math.max(...xs)+h),Math.ceil(Math.max(...ys)+h)];
+box=[cut(box[0],W),cut(box[1],H),cut(box[2],W),cut(box[3],H)];if(box[2]<=box[0]||box[3]<=box[1])return;
+const{out}=pieces(box,q=>{if(area){trail(q,area);q.clip('evenodd')}strokeBrush(q,pts)});
+if(!out.length)return say(area?'Paint inside the selection, or press Esc to deselect.':'The stroke is too small.');
+const l=layerFor(path);if(l.locked||!l.visible)return say('“'+l.name+'” is locked or hidden.');let id=Date.now();for(const p of out)l.shapes.push({id:id++,p,line:false});
+act=l;sel=mark=null;rebuild();panel();say('Painted on “'+l.name+'”.')}
+{const before=drawT;drawT=()=>{before();if(mode!=='brush')return;g.save();
+if(brush){g.save();if(area){trail(g,area);g.clip('evenodd')}g.strokeStyle=drawPath()?'#2f7d6288':'#ff3b5c88';strokeBrush(g,brush);g.restore()}
+g.beginPath();g.arc(...mouse,bsize()/2,0,7);g.strokeStyle='#6d3f7d';g.lineWidth=1.5/cam[2];g.stroke();g.restore()}}
+const showSize=()=>$('bval').textContent=bsize()+' px';$('bsize').oninput=showSize;
+addEventListener('keydown',e=>{if(!M||e.ctrlKey||e.metaKey||e.target.matches('input[type=text],input[type=number],select'))return;const k=e.key.toLowerCase();
+if(k==='b'){setMode('brush')}else if(mode==='brush'&&(k==='['||k===']')){$('bsize').value=bsize()+(k===']'?4:-4);showSize()}});
 </script>
